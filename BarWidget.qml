@@ -1,0 +1,100 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+
+// A Latin date line for the bar. The widget itself renders and schedules;
+// everything it displays comes out of bin/clock-roman-kw, which is the
+// same script this plugin was grown from and is kept unmodified.
+//
+// The script prints one JSON object -- {text, alt, tooltip} -- because that
+// is the Waybar custom-module shape it was originally written for. Keeping
+// that contract means the script stays useful outside this plugin.
+BarWidget {
+  id: root
+  moduleName: "smartalb.roma"
+
+  // Second copy of what manifest.json says: QML cannot read the manifest,
+  // because Omarchy's PluginRegistry is an instance rather than a singleton.
+  readonly property string pluginVersion: "1.0.0"
+
+  property string label: ""
+  property string tooltip: ""
+
+  // Qt.resolvedUrl returns a URL, and a URL percent-encodes -- an install
+  // directory containing a space arrives as ".../my%20plugin/bin". Escaping
+  // it later would make that value safe but still wrong, so it is decoded
+  // here, once.
+  readonly property string scriptPath:
+    decodeURIComponent(Qt.resolvedUrl(".").toString().replace("file://", "")) + "bin/clock-roman-kw"
+
+  // Absolute paths, so that a binary planted earlier in PATH cannot decide
+  // what this widget executes, and the script path is passed as an argv
+  // element rather than through `bash -c` -- there is no shell to quote
+  // against, so a directory with a space or a quote in it is a non-event.
+  // The timeout bounds a script that hangs; maxOutBytes bounds one that
+  // floods, checked on this side because there is no pipeline to put a
+  // `head` into.
+  readonly property int runSeconds: 10
+  readonly property int maxOutBytes: 8192
+
+  function refresh() {
+    if (clockProc.running) return
+    clockProc.running = true
+  }
+
+  // The line changes once a minute, so it is rendered once a minute --
+  // SystemClock fires on the minute boundary itself, which also means the
+  // displayed minute turns over when it actually turns over.
+  SystemClock {
+    id: clock
+    precision: SystemClock.Minutes
+    onDateChanged: root.refresh()
+  }
+
+  Process {
+    id: clockProc
+    running: true
+    command: [
+      "/usr/bin/timeout", "-k", "2", String(root.runSeconds),
+      "/usr/bin/bash", root.scriptPath
+    ]
+
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var raw = String(text || "").trim()
+        if (raw === "" || raw.length > root.maxOutBytes) return
+        try {
+          var data = JSON.parse(raw)
+          root.label = String(data.text || "")
+          root.tooltip = String(data.tooltip || "")
+        } catch (e) {
+          // A malformed line is not worth blanking a working display over:
+          // the previous minute's text stays until the next tick succeeds.
+        }
+      }
+    }
+  }
+
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  // An 82-character Latin sentence has nowhere to go in a vertical bar, and
+  // a stack of one glyph per line would not be the same widget. It stands
+  // down rather than pretending.
+  visible: label !== "" && !vertical
+
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    text: root.label
+    tooltipText: root.tooltip
+    hasVisualContent: root.label !== ""
+    horizontalMargin: 8.75
+    verticalPadding: 8.75
+    pressable: false
+  }
+}

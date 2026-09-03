@@ -1,0 +1,110 @@
+# Roma
+
+A Latin date line for the Omarchy bar. Permanently visible, in Roman
+numerals:
+
+```
+dies Iovis — III Septembri MMXXVI — autumno — XV·III postmeridie — hebdomada XXXVI
+```
+
+Weekday, day, month, year, season, time of day and ISO week — all of it in
+Latin, all of it always on screen. There is no popup and nothing to click.
+It is a decoration that happens to tell the time.
+
+## Screenshot
+
+![The line in the centre of the bar](preview.png)
+
+## Before you install: it is wide
+
+The full line is 82 characters, which is roughly a third of a 1920 px bar.
+That is the intended look, not an oversight — but it is worth knowing before
+it lands in your centre section rather than after. It is a good fit for a
+bar with a quiet left and right side, and a poor fit for a crowded one.
+
+In a **vertical** bar the widget hides itself: a Latin sentence cannot be
+stacked one glyph per line and still be this widget.
+
+## Install
+
+```
+omarchy plugin add https://github.com/SmartALB/omarchy-roma.git --enable
+```
+
+The directory is named after the plugin id from the manifest, not after the
+repository: it lands in `~/.config/omarchy/plugins/smartalb.roma/`.
+
+Leaving off `--enable` installs the plugin disabled, so the code can be read
+first. Enable it afterwards with:
+
+```
+omarchy plugin enable smartalb.roma
+```
+
+Either way, restart the shell once so the QML is picked up:
+
+```
+omarchy-restart-shell
+```
+
+## Removal
+
+```
+omarchy plugin remove smartalb.roma
+```
+
+That takes the plugin directory and its entry in `shell.json`. The plugin
+keeps no state anywhere else — nothing survives a removal, because there is
+nothing to survive.
+
+## What it does, precisely
+
+The widget renders and schedules. Everything it displays is produced by
+`bin/clock-roman-kw`, a Bash script that prints a single JSON object:
+
+```json
+{ "text": "...", "alt": "...", "tooltip": "..." }
+```
+
+That is the Waybar custom-module shape, kept deliberately: the script is
+usable outside this plugin, from any bar that can run a command.
+
+- **Numerals** are classical subtractive form (`IV`, not `IIII`). Zero
+  prints as `N` for *nulla*, since Roman numerals have no zero.
+- **Months** carry their Latin ablative name, and July and August also name
+  what they were before Caesar and Augustus: `Iulio (Quintilis)`,
+  `Augusto (Sextilis)`.
+- **Time of day** is a Latin term rather than AM/PM — `mane`,
+  `antemeridie`, `meridie`, `postmeridie`, `vespera`, `nocte`.
+- **Season** is ablative: `hieme`, `vere`, `aestate`, `autumno`.
+- **`hebdomada`** is the ISO week number, which is a modern quantity in
+  Roman dress and makes no claim otherwise.
+- **The tooltip** is the same moment in plain local notation, for when you
+  actually need to read the date.
+
+### What it is not
+
+The date is the modern one, written in Roman numerals. It is *not* the
+Roman calendar: there is no counting backwards from Kalendae, Nonae and
+Idus, no *ab urbe condita* year, and the hours are fixed modern hours
+rather than the twelve variable *horae temporales* between sunrise and
+sunset. If you came here expecting a reconstruction, this is not one.
+
+## How it runs
+
+The line changes once a minute and is therefore produced once a minute, on
+the minute boundary itself — the displayed minute turns over when the minute
+turns over, rather than up to an interval late.
+
+The script is invoked as `timeout -k 2 10 /usr/bin/bash <path>`: absolute
+paths, so nothing planted earlier in `PATH` decides what runs, and the
+script path passed as an argv element rather than through `bash -c`, so
+there is no shell to quote against. Output is bounded on the QML side. A
+malformed or empty result leaves the previous minute's text in place rather
+than blanking a working display.
+
+Requires `bash`, `jq` and GNU `date`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

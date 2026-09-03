@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+to_roman() {
+  local n="$1"
+  local out=""
+
+  # Roman numerals have no standard zero; use N (nulla).
+  if (( n == 0 )); then
+    printf 'N'
+    return 0
+  fi
+
+  local -a vals=(1000 900 500 400 100 90 50 40 10 9 5 4 1)
+  local -a syms=(M CM D CD C XC L XL X IX V IV I)
+  local i
+
+  for i in "${!vals[@]}"; do
+    while (( n >= vals[i] )); do
+      out+="${syms[i]}"
+      ((n-=vals[i]))
+    done
+  done
+
+  printf '%s' "$out"
+}
+
+kw="$(date +%V)"
+kw_num=$((10#$kw))
+kw_roman="$(to_roman "$kw_num")"
+
+day="$(date +%d)"; day_num=$((10#$day))
+month="$(date +%m)"; month_num=$((10#$month))
+year="$(date +%Y)"; year_num=$((10#$year))
+hour="$(date +%H)"; hour_num=$((10#$hour))
+min="$(date +%M)"; min_num=$((10#$min))
+
+# Tageszeitbegriff
+case "$hour_num" in
+  06|07|08) time_of_day="mane";;
+  09|10|11) time_of_day="antemeridie";;
+  12) time_of_day="meridie";;
+  13|14|15|16|17) time_of_day="postmeridie";;
+  18|19|20|21) time_of_day="vespera";;
+  *) time_of_day="nocte";;
+esac
+
+day_r="$(to_roman "$day_num")"
+month_r="$(to_roman "$month_num")"
+year_r="$(to_roman "$year_num")"
+hour_r="$(to_roman "$hour_num")"
+min_r="$(to_roman "$min_num")"
+
+weekday_num="$(date +%u)"
+case "$weekday_num" in
+  1) weekday_long="dies Lunae";;
+  2) weekday_long="dies Martis";;
+  3) weekday_long="dies Mercurii";;
+  4) weekday_long="dies Iovis";;
+  5) weekday_long="dies Veneris";;
+  6) weekday_long="dies Saturni";;
+  7) weekday_long="dies Solis";;
+  *) weekday_long="dies";;
+esac
+month_num_name="$(date +%m)"
+case "$month_num_name" in
+  01|02|12) season="hieme";;
+  03|04|05) season="vere";;
+  06|07|08) season="aestate";;
+  09|10|11) season="autumno";;
+  *) season="";;
+esac
+case "$month_num_name" in
+  01) month_name="Ianuario";;
+  02) month_name="Februario";;
+  03) month_name="Martio";;
+  04) month_name="Aprili";;
+  05) month_name="Maio";;
+  06) month_name="Iunio";;
+  07) month_name="Iulio (Quintilis)";;
+  08) month_name="Augusto (Sextilis)";;
+  09) month_name="Septembri";;
+  10) month_name="Octobri";;
+  11) month_name="Novembri";;
+  12) month_name="Decembri";;
+  *) month_name="Mense";;
+esac
+
+text="${weekday_long} — ${day_r} ${month_name} ${year_r} — ${season} — ${hour_r}·${min_r} ${time_of_day} — hebdomada ${kw_roman}"
+alt="${weekday_long} — ${day_r} ${month_name} ${year_r} — ${season} — ${hour_r}·${min_r} ${time_of_day} — hebdomada ${kw_roman}"
+tooltip="$(date +"%A %d.%m.%Y %H:%M") (KW ${kw_num})"
+
+# Waybar custom module JSON (jq handles proper escaping)
+jq -cn --arg text "$text" --arg alt "$alt" --arg tooltip "$tooltip" '{text:$text, alt:$alt, tooltip:$tooltip}'
