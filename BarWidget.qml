@@ -4,35 +4,47 @@ import Quickshell.Io
 import qs.Commons
 import qs.Ui
 
-// A Latin date line for the bar. The widget itself renders and schedules;
-// everything it displays comes out of bin/clock-roman-kw, which is the
-// same script this plugin was grown from and is kept unmodified.
+// A Latin date line for the bar, and the menu that decides what it is made
+// of. Button and panel live in one file because KeyboardPanel has to point
+// its anchorItem at the button.
 //
-// The script prints one JSON object -- {text, alt, tooltip} -- because that
-// is the Waybar custom-module shape it was originally written for. Keeping
-// that contract means the script stays useful outside this plugin.
-BarWidget {
+// The widget renders and schedules; everything it displays comes out of
+// bin/clock-roman-kw. That script prints the whole line as `text` -- the
+// Waybar custom-module shape it was written for, kept so the script stays
+// usable outside this plugin -- and the same line again in labelled `parts`,
+// which is what this widget reads. Leaving an element out is then a matter
+// of not appending a piece, rather than parsing the sentence back apart.
+Panel {
   id: root
   moduleName: "smartalb.roma"
+  ipcTarget: "smartalb.roma"
+  manageIpc: true
 
   // Second copy of what manifest.json says: QML cannot read the manifest,
   // because Omarchy's PluginRegistry is an instance rather than a singleton.
-  readonly property string pluginVersion: "1.1.1"
+  readonly property string pluginVersion: "1.2.0"
 
   property var parts: ({})
   property string tooltip: ""
 
-  // Which elements the line is built from. Every one of them can be switched
-  // off, because the full sentence is 82 characters and a bar that already
-  // carries a tray has nowhere to put that -- the widget would render over
-  // its neighbours rather than shrink. The defaults are the short form.
-  readonly property bool showWeekday: flag("showWeekday", true)
-  readonly property bool showDate:    flag("showDate", true)
-  readonly property bool showYear:    flag("showYear", true)
-  readonly property bool showSeason:  flag("showSeason", false)
-  readonly property bool showTime:    flag("showTime", true)
-  readonly property bool showDaypart: flag("showDaypart", false)
-  readonly property bool showWeek:    flag("showWeek", false)
+  readonly property bool vertical: bar ? bar.vertical : false
+  readonly property string fontFam: bar ? bar.fontFamily : Style.font.family
+  readonly property color fg: barForeground
+
+  // ---- The elements, and the menu that switches them.
+  //
+  // One list, used three times: to declare the defaults, to build the menu,
+  // and to assemble the line. An element added here needs no second edit
+  // anywhere else in this file.
+  readonly property var elements: [
+    { key: "showWeekday", label: "Weekday",       example: "dies Iovis",      fallback: true  },
+    { key: "showDate",    label: "Day and month", example: "III Septembri",   fallback: true  },
+    { key: "showYear",    label: "Year",          example: "MMXXVI",          fallback: true  },
+    { key: "showSeason",  label: "Season",        example: "autumno",         fallback: false },
+    { key: "showTime",    label: "Time",          example: "XV·III",     fallback: true  },
+    { key: "showDaypart", label: "Time of day",   example: "postmeridie",     fallback: false },
+    { key: "showWeek",    label: "ISO week",      example: "hebdomada XXXVI", fallback: false }
+  ]
 
   // `omarchy bar set <id> <key> <value>` stores the value as a STRING unless
   // --json is passed, so shell.json can legitimately hold "false" as text.
@@ -50,29 +62,65 @@ BarWidget {
     return value === true
   }
 
-  // Date and year are one segment when both are shown, and so are time and
-  // the time of day -- "III Septembri MMXXVI", not "III Septembri — MMXXVI".
-  // Segments are then joined by the separator, and an empty segment never
+  function fallbackFor(key) {
+    for (var i = 0; i < elements.length; i++)
+      if (elements[i].key === key) return elements[i].fallback === true
+    return false
+  }
+
+  function enabled(key) {
+    return flag(key, fallbackFor(key))
+  }
+
+  // Written to shell.json so the choice is the choice from then on, rather
+  // than something that reverts on restart. Applied locally first, so the
+  // menu row and the line both change on the click itself.
+  function setElement(key, value) {
+    var entry = {}
+    for (var k in root.settings) entry[k] = root.settings[k]
+    entry[key] = value === true
+    root.settings = entry
+    if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
+      root.bar.shell.updateEntryInline(root.moduleName, entry)
+  }
+
+  function toggleElement(key) {
+    setElement(key, !enabled(key))
+  }
+
+  // Day and year form one segment when both are shown, and so do time and
+  // the time of day -- "III Septembri MMXXVI", not "III Septembri - MMXXVI".
+  // Segments are then joined by the separator, and an omitted piece never
   // leaves a dangling dash behind.
   readonly property string label: {
     if (!parts || parts.date === undefined) return ""
 
     function group(pieces) {
-      var kept = pieces.filter(function(p) { return p && p !== "" })
-      return kept.join(" ")
+      return pieces.filter(function(p) { return p && p !== "" }).join(" ")
+    }
+    function pick(key, value) {
+      return root.enabled(key) ? (value || "") : ""
     }
 
     var segments = [
-      showWeekday ? parts.weekday : "",
-      group([showDate ? parts.date : "", showYear ? parts.year : ""]),
-      showSeason ? parts.season : "",
-      group([showTime ? parts.time : "", showDaypart ? parts.daypart : ""]),
-      showWeek ? parts.week : ""
+      pick("showWeekday", parts.weekday),
+      group([pick("showDate", parts.date), pick("showYear", parts.year)]),
+      pick("showSeason", parts.season),
+      group([pick("showTime", parts.time), pick("showDaypart", parts.daypart)]),
+      pick("showWeek", parts.week)
     ]
 
     return segments.filter(function(s) { return s && s !== "" }).join(" — ")
   }
 
+  // With every element off there is no line to show. The button still has to
+  // exist -- it is the only way back to the menu -- so it falls back to the
+  // plugin's initial and says so in its tooltip.
+  readonly property bool empty: label === ""
+  readonly property string buttonText: empty ? "R" : label
+
+  // ---- Running the script.
+  //
   // Qt.resolvedUrl returns a URL, and a URL percent-encodes -- an install
   // directory containing a space arrives as ".../my%20plugin/bin". Escaping
   // it later would make that value safe but still wrong, so it is decoded
@@ -81,18 +129,16 @@ BarWidget {
     decodeURIComponent(Qt.resolvedUrl(".").toString().replace("file://", "")) + "bin/clock-roman-kw"
 
   // Absolute paths, so that a binary planted earlier in PATH cannot decide
-  // what this widget executes, and the script path is passed as an argv
-  // element rather than through `bash -c` -- there is no shell to quote
-  // against, so a directory with a space or a quote in it is a non-event.
-  // The timeout bounds a script that hangs; maxOutBytes bounds one that
-  // floods, checked on this side because there is no pipeline to put a
-  // `head` into.
+  // what this widget executes, and the script path passed as an argv element
+  // rather than through `bash -c` -- there is no shell to quote against, so
+  // a directory with a space or a quote in it is a non-event. The timeout
+  // bounds a script that hangs; maxOutBytes bounds one that floods, checked
+  // on this side because there is no pipeline to put a `head` into.
   readonly property int runSeconds: 10
   readonly property int maxOutBytes: 8192
 
   function refresh() {
-    if (clockProc.running) return
-    clockProc.running = true
+    if (!clockProc.running) clockProc.running = true
   }
 
   // The line changes once a minute, so it is rendered once a minute --
@@ -135,17 +181,58 @@ BarWidget {
   // An 82-character Latin sentence has nowhere to go in a vertical bar, and
   // a stack of one glyph per line would not be the same widget. It stands
   // down rather than pretending.
-  visible: label !== "" && !vertical
+  visible: !vertical
 
   WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.label
-    tooltipText: root.tooltip
-    hasVisualContent: root.label !== ""
+    text: root.buttonText
+    tooltipText: root.empty
+      ? "Roma - every element is switched off. Click to choose what to show."
+      : root.tooltip
+    hasVisualContent: root.buttonText !== ""
     horizontalMargin: 8.75
     verticalPadding: 8.75
-    pressable: false
+    active: root.opened
+    onPressed: function(b) { root.toggle() }
+  }
+
+  KeyboardPanel {
+    id: panel
+    anchorItem: button
+    owner: root
+    bar: root.bar
+    open: root.opened
+    contentWidth: panel.fittedContentWidth(Style.space(300))
+    contentHeight: panel.fittedContentHeight(panelColumn.implicitHeight)
+
+    Column {
+      id: panelColumn
+      width: parent.width
+      spacing: Style.space(4)
+
+      PanelSectionHeader {
+        text: "Roma"
+        foreground: root.fg
+        fontFamily: root.fontFam
+      }
+
+      Repeater {
+        model: root.elements
+
+        Toggle {
+          required property var modelData
+          width: panelColumn.width
+          label: modelData.label
+          description: modelData.example
+          foreground: root.fg
+          accent: Color.accent
+          fontFamily: root.fontFam
+          checked: root.enabled(modelData.key)
+          onClicked: root.toggleElement(modelData.key)
+        }
+      }
+    }
   }
 }

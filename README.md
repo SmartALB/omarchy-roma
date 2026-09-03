@@ -14,8 +14,9 @@ dies Iovis — III Septembri MMXXVI — autumno — XV·III postmeridie — hebd
 ```
 
 Weekday, day, month, year, season, time, time of day and ISO week — each of
-them optional, all of them in Latin. There is no popup and nothing to click.
-It is a decoration that happens to tell the time.
+them optional, all of them in Latin. Clicking the line opens a menu that
+switches the elements on and off. It is a decoration that happens to tell
+the time.
 
 ## Screenshot
 
@@ -29,19 +30,11 @@ the centre line and nothing else.
 
 ## Configuration
 
-Each element of the line can be switched off:
+**Click the line.** A menu opens with one switch per element; flip them and
+the line changes under it immediately. The choice is written to
+`shell.json`, so it survives a restart.
 
-```bash
-omarchy bar set smartalb.roma showWeek true --json
-omarchy bar set smartalb.roma showSeason false --json
-```
-
-**Pass `--json`.** Without it the value is stored as the string `"true"` or
-`"false"` rather than a boolean. Roma reads both forms correctly, but the
-JSON form is what the setting is meant to be, and other tools reading
-`shell.json` will expect it.
-
-The settings and their defaults:
+The elements and their defaults:
 
 | Setting | Shows | Default |
 |---|---|---|
@@ -55,8 +48,21 @@ The settings and their defaults:
 
 Day and year form one segment when both are on, and so do time and time of
 day: `III Septembri MMXXVI`, not `III Septembri — MMXXVI`. Switching an
-element off never leaves a dangling separator behind, and switching all of
-them off hides the widget rather than leaving an empty slot.
+element off never leaves a dangling separator behind. Switch every one of
+them off and the button falls back to a bare `R` — there has to be
+something left to click on to get the menu back.
+
+The same switches from the command line, for a scripted setup:
+
+```bash
+omarchy bar set smartalb.roma showWeek true --json
+omarchy bar set smartalb.roma showSeason false --json
+```
+
+**Pass `--json` there.** Without it the value is stored as the string
+`"true"` or `"false"` rather than a boolean. Roma reads both forms
+correctly, but the JSON form is what the setting is meant to be, and other
+tools reading `shell.json` will expect it.
 
 ### Why three of them start off
 
