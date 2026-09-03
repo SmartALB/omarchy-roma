@@ -17,7 +17,7 @@ BarWidget {
 
   // Second copy of what manifest.json says: QML cannot read the manifest,
   // because Omarchy's PluginRegistry is an instance rather than a singleton.
-  readonly property string pluginVersion: "1.0.0"
+  readonly property string pluginVersion: "1.1.1"
 
   property var parts: ({})
   property string tooltip: ""
@@ -26,13 +26,29 @@ BarWidget {
   // off, because the full sentence is 82 characters and a bar that already
   // carries a tray has nowhere to put that -- the widget would render over
   // its neighbours rather than shrink. The defaults are the short form.
-  readonly property bool showWeekday: setting("showWeekday", true)
-  readonly property bool showDate:    setting("showDate", true)
-  readonly property bool showYear:    setting("showYear", true)
-  readonly property bool showSeason:  setting("showSeason", false)
-  readonly property bool showTime:    setting("showTime", true)
-  readonly property bool showDaypart: setting("showDaypart", false)
-  readonly property bool showWeek:    setting("showWeek", false)
+  readonly property bool showWeekday: flag("showWeekday", true)
+  readonly property bool showDate:    flag("showDate", true)
+  readonly property bool showYear:    flag("showYear", true)
+  readonly property bool showSeason:  flag("showSeason", false)
+  readonly property bool showTime:    flag("showTime", true)
+  readonly property bool showDaypart: flag("showDaypart", false)
+  readonly property bool showWeek:    flag("showWeek", false)
+
+  // `omarchy bar set <id> <key> <value>` stores the value as a STRING unless
+  // --json is passed, so shell.json can legitimately hold "false" as text.
+  // Handing that to a bool property would read it by JS truthiness, and a
+  // non-empty string is true -- switching an element off would switch it on.
+  // Anything unrecognised falls back rather than guessing.
+  function flag(key, fallback) {
+    var value = setting(key, fallback)
+    if (typeof value === "string") {
+      var s = value.trim().toLowerCase()
+      if (s === "true" || s === "1" || s === "yes" || s === "on") return true
+      if (s === "false" || s === "0" || s === "no" || s === "off" || s === "") return false
+      return fallback === true
+    }
+    return value === true
+  }
 
   // Date and year are one segment when both are shown, and so are time and
   // the time of day -- "III Septembri MMXXVI", not "III Septembri — MMXXVI".

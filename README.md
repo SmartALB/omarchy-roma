@@ -29,8 +29,19 @@ the centre line and nothing else.
 
 ## Configuration
 
-Each element of the line can be switched off, from the widget's settings in
-the bar:
+Each element of the line can be switched off:
+
+```bash
+omarchy bar set smartalb.roma showWeek true --json
+omarchy bar set smartalb.roma showSeason false --json
+```
+
+**Pass `--json`.** Without it the value is stored as the string `"true"` or
+`"false"` rather than a boolean. Roma reads both forms correctly, but the
+JSON form is what the setting is meant to be, and other tools reading
+`shell.json` will expect it.
+
+The settings and their defaults:
 
 | Setting | Shows | Default |
 |---|---|---|
