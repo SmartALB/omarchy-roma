@@ -87,8 +87,37 @@ case "$month_num_name" in
 esac
 
 text="${weekday_long} — ${day_r} ${month_name} ${year_r} — ${season} — ${hour_r}·${min_r} ${time_of_day} — hebdomada ${kw_roman}"
-alt="${weekday_long} — ${day_r} ${month_name} ${year_r} — ${season} — ${hour_r}·${min_r} ${time_of_day} — hebdomada ${kw_roman}"
+alt="$text"
 tooltip="$(date +"%A %d.%m.%Y %H:%M") (KW ${kw_num})"
 
-# Waybar custom module JSON (jq handles proper escaping)
-jq -cn --arg text "$text" --arg alt "$alt" --arg tooltip "$tooltip" '{text:$text, alt:$alt, tooltip:$tooltip}'
+# Waybar custom module JSON (jq handles proper escaping).
+#
+# `text` stays the whole line, so any bar that can run a command keeps
+# working unchanged. `parts` is additional: it hands the same line out in
+# labelled pieces, so a caller that lets the user switch elements off can
+# reassemble it instead of parsing the sentence back apart.
+jq -cn \
+  --arg text "$text" \
+  --arg alt "$alt" \
+  --arg tooltip "$tooltip" \
+  --arg weekday "$weekday_long" \
+  --arg date "${day_r} ${month_name}" \
+  --arg year "$year_r" \
+  --arg season "$season" \
+  --arg time "${hour_r}·${min_r}" \
+  --arg daypart "$time_of_day" \
+  --arg week "hebdomada ${kw_roman}" \
+  '{
+    text: $text,
+    alt: $alt,
+    tooltip: $tooltip,
+    parts: {
+      weekday: $weekday,
+      date: $date,
+      year: $year,
+      season: $season,
+      time: $time,
+      daypart: $daypart,
+      week: $week
+    }
+  }'

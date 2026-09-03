@@ -19,8 +19,43 @@ BarWidget {
   // because Omarchy's PluginRegistry is an instance rather than a singleton.
   readonly property string pluginVersion: "1.0.0"
 
-  property string label: ""
+  property var parts: ({})
   property string tooltip: ""
+
+  // Which elements the line is built from. Every one of them can be switched
+  // off, because the full sentence is 82 characters and a bar that already
+  // carries a tray has nowhere to put that -- the widget would render over
+  // its neighbours rather than shrink. The defaults are the short form.
+  readonly property bool showWeekday: setting("showWeekday", true)
+  readonly property bool showDate:    setting("showDate", true)
+  readonly property bool showYear:    setting("showYear", true)
+  readonly property bool showSeason:  setting("showSeason", false)
+  readonly property bool showTime:    setting("showTime", true)
+  readonly property bool showDaypart: setting("showDaypart", false)
+  readonly property bool showWeek:    setting("showWeek", false)
+
+  // Date and year are one segment when both are shown, and so are time and
+  // the time of day -- "III Septembri MMXXVI", not "III Septembri — MMXXVI".
+  // Segments are then joined by the separator, and an empty segment never
+  // leaves a dangling dash behind.
+  readonly property string label: {
+    if (!parts || parts.date === undefined) return ""
+
+    function group(pieces) {
+      var kept = pieces.filter(function(p) { return p && p !== "" })
+      return kept.join(" ")
+    }
+
+    var segments = [
+      showWeekday ? parts.weekday : "",
+      group([showDate ? parts.date : "", showYear ? parts.year : ""]),
+      showSeason ? parts.season : "",
+      group([showTime ? parts.time : "", showDaypart ? parts.daypart : ""]),
+      showWeek ? parts.week : ""
+    ]
+
+    return segments.filter(function(s) { return s && s !== "" }).join(" — ")
+  }
 
   // Qt.resolvedUrl returns a URL, and a URL percent-encodes -- an install
   // directory containing a space arrives as ".../my%20plugin/bin". Escaping
@@ -68,7 +103,7 @@ BarWidget {
         if (raw === "" || raw.length > root.maxOutBytes) return
         try {
           var data = JSON.parse(raw)
-          root.label = String(data.text || "")
+          root.parts = data.parts || {}
           root.tooltip = String(data.tooltip || "")
         } catch (e) {
           // A malformed line is not worth blanking a working display over:

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "smartalb.roma",
   "name": "Roma",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "SmartALB",
   "license": "MIT",
   "description": "A Latin date line for the bar: weekday, date, season, time and ISO week in Roman numerals.",
@@ -24,7 +24,65 @@
     ],
     "allowMultiple": false,
     "defaultSection": "center",
-    "defaults": {},
-    "schema": []
+    "defaults": {
+      "showWeekday": true,
+      "showDate": true,
+      "showYear": true,
+      "showSeason": false,
+      "showTime": true,
+      "showDaypart": false,
+      "showWeek": false
+    },
+    "schema": [
+      {
+        "key": "showWeekday",
+        "type": "boolean",
+        "label": "Weekday",
+        "defaultValue": true,
+        "description": "Shows “dies Iovis”. On by default."
+      },
+      {
+        "key": "showDate",
+        "type": "boolean",
+        "label": "Day and month",
+        "defaultValue": true,
+        "description": "Shows “III Septembri”. On by default."
+      },
+      {
+        "key": "showYear",
+        "type": "boolean",
+        "label": "Year",
+        "defaultValue": true,
+        "description": "Shows “MMXXVI”. On by default."
+      },
+      {
+        "key": "showSeason",
+        "type": "boolean",
+        "label": "Season",
+        "defaultValue": false,
+        "description": "Shows “autumno”. Off by default: the full line is 82 characters, which overruns a bar that already carries a tray."
+      },
+      {
+        "key": "showTime",
+        "type": "boolean",
+        "label": "Time",
+        "defaultValue": true,
+        "description": "Shows “XV·XXI”. On by default."
+      },
+      {
+        "key": "showDaypart",
+        "type": "boolean",
+        "label": "Time of day",
+        "defaultValue": false,
+        "description": "Shows “postmeridie”. Off by default: the full line is 82 characters, which overruns a bar that already carries a tray."
+      },
+      {
+        "key": "showWeek",
+        "type": "boolean",
+        "label": "ISO week",
+        "defaultValue": false,
+        "description": "Shows “hebdomada XXXVI”. Off by default: the full line is 82 characters, which overruns a bar that already carries a tray."
+      }
+    ]
   }
 }

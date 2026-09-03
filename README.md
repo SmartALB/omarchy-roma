@@ -1,14 +1,20 @@
 # Roma
 
 A Latin date line for the Omarchy bar. Permanently visible, in Roman
-numerals:
+numerals. Out of the box:
+
+```
+dies Iovis — III Septembri MMXXVI — XV·III
+```
+
+and with every element switched on:
 
 ```
 dies Iovis — III Septembri MMXXVI — autumno — XV·III postmeridie — hebdomada XXXVI
 ```
 
-Weekday, day, month, year, season, time of day and ISO week — all of it in
-Latin, all of it always on screen. There is no popup and nothing to click.
+Weekday, day, month, year, season, time, time of day and ISO week — each of
+them optional, all of them in Latin. There is no popup and nothing to click.
 It is a decoration that happens to tell the time.
 
 ## Screenshot
@@ -21,12 +27,34 @@ plugin — they come from a separate local module and are shown only because
 that is the bar the screenshot was taken from. Installing Roma gives you
 the centre line and nothing else.
 
-## Before you install: it is wide
+## Configuration
 
-The full line is 82 characters, which is roughly a third of a 1920 px bar.
-That is the intended look, not an oversight — but it is worth knowing before
-it lands in your centre section rather than after. It is a good fit for a
-bar with a quiet left and right side, and a poor fit for a crowded one.
+Each element of the line can be switched off, from the widget's settings in
+the bar:
+
+| Setting | Shows | Default |
+|---|---|---|
+| Weekday | `dies Iovis` | on |
+| Day and month | `III Septembri` | on |
+| Year | `MMXXVI` | on |
+| Season | `autumno` | **off** |
+| Time | `XV·III` | on |
+| Time of day | `postmeridie` | **off** |
+| ISO week | `hebdomada XXXVI` | **off** |
+
+Day and year form one segment when both are on, and so do time and time of
+day: `III Septembri MMXXVI`, not `III Septembri — MMXXVI`. Switching an
+element off never leaves a dangling separator behind, and switching all of
+them off hides the widget rather than leaving an empty slot.
+
+### Why three of them start off
+
+With everything on, the line is 82 characters — roughly a third of a
+1920 px bar, and more than a 2256 px laptop bar has left once a tray is in
+it, where it will render over its neighbours rather than shrink. The
+default is therefore the short form at 42 characters, which fits alongside
+other widgets. Turn the rest on if your bar has the room; that is what they
+are there for.
 
 In a **vertical** bar the widget hides itself: a Latin sentence cannot be
 stacked one glyph per line and still be this widget.
@@ -69,11 +97,18 @@ The widget renders and schedules. Everything it displays is produced by
 `bin/clock-roman-kw`, a Bash script that prints a single JSON object:
 
 ```json
-{ "text": "...", "alt": "...", "tooltip": "..." }
+{
+  "text": "...", "alt": "...", "tooltip": "...",
+  "parts": { "weekday": "...", "date": "...", "year": "...", "season": "...",
+             "time": "...", "daypart": "...", "week": "..." }
+}
 ```
 
-That is the Waybar custom-module shape, kept deliberately: the script is
-usable outside this plugin, from any bar that can run a command.
+`text` is the whole line, in the Waybar custom-module shape, kept
+deliberately: the script stays usable outside this plugin, from any bar
+that can run a command. `parts` is what the widget actually reads — the
+same line in labelled pieces, so switching an element off is a matter of
+leaving a piece out rather than parsing the sentence back apart.
 
 - **Numerals** are classical subtractive form (`IV`, not `IIII`). Zero
   prints as `N` for *nulla*, since Roman numerals have no zero.
