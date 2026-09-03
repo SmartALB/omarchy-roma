@@ -13,7 +13,13 @@ It is a decoration that happens to tell the time.
 
 ## Screenshot
 
-![The line in the centre of the bar](preview.png)
+![The line in the centre of the bar, and the same line enlarged](preview.png)
+
+The top strip is a real bar; below it the same line, enlarged. The Roman
+workspace numerals on the left of that strip are **not** part of this
+plugin — they come from a separate local module and are shown only because
+that is the bar the screenshot was taken from. Installing Roma gives you
+the centre line and nothing else.
 
 ## Before you install: it is wide
 
