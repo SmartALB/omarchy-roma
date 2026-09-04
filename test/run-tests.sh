@@ -58,6 +58,8 @@ self="${BASH_SOURCE[0]}"
 readonly REPO="$(cd -- "${self%/*}/.." && pwd)"
 readonly SCRIPT="$REPO/bin/clock-roman-kw"
 readonly QML="$REPO/BarWidget.qml"
+readonly MANIFEST="$REPO/manifest.json"
+readonly README="$REPO/README.md"
 
 TMP="$("$BIN_MKTEMP" -d "${TMPDIR:-/tmp}/roma-tests.XXXXXX")"
 trap '"$BIN_RM" -rf "$TMP"' EXIT
@@ -143,6 +145,14 @@ script_bound() {
 }
 qml_bound() {
   "$BIN_SED" -n 's/^ *readonly property int maxOutBytes: \([0-9]\+\).*/\1/p' "$1" | "$BIN_HEAD" -n 1
+}
+
+manifest_version() {
+  "$BIN_JQ" -r '.version // empty' "$1" 2>/dev/null
+}
+qml_version() {
+  "$BIN_SED" -n 's/^ *readonly property string pluginVersion: "\([^"]*\)".*/\1/p' "$1" \
+    | "$BIN_HEAD" -n 1
 }
 
 # ---------------------------------------------------------------- assertions
@@ -279,6 +289,38 @@ a9_qml_argv_is_absolute() {
   return 0
 }
 
+# A10: the version in manifest.json is the version BarWidget.qml reports.
+#
+# The same shape as A8 -- one value declared in two files because neither can
+# read the other -- and the reason this assertion exists is that the pattern
+# was already here and the version pair did not get it. 8720998 bumped the
+# manifest to 1.2.1, this suite went green, and the widget kept reporting
+# 1.2.0 for a release whose whole purpose was to carry a different number
+# than the one the marketplace blocked. Green over a disagreeing pair is
+# exactly the failure A8 was written to prevent, one file over.
+#
+# README.md is deliberately NOT in this binding, and that is a decision
+# rather than an omission: it declares no version -- verified below, not
+# assumed. The rule chosen is that this assertion binds values the software
+# *reports about itself* (the manifest the marketplace reads, the property
+# the widget exposes), and leaves prose out; documentation that merely
+# mentions a release in a sentence is a different question, answered by
+# reading it, not by string equality. But "the README has no version" is a
+# fact that can quietly stop being true, so it is checked: add a third
+# declaration anywhere and this assertion demands it join the binding rather
+# than drifting unnoticed, which is precisely how the second copy drifted.
+a10_declared_version_matches() {
+  local manifest="$1" qml="$2" readme="$3" m q stray
+  m="$(manifest_version "$manifest")"
+  q="$(qml_version "$qml")"
+  [ -n "$m" ] || fail_with "no .version found in $manifest" || return 1
+  [ -n "$q" ] || fail_with "no pluginVersion found in $qml" || return 1
+  [ "$m" = "$q" ] || fail_with "manifest says $m, BarWidget.qml reports $q" || return 1
+  stray="$("$BIN_GREP" -nE '[0-9]+\.[0-9]+\.[0-9]+' "$readme" || true)"
+  [ -z "$stray" ] || fail_with "README declares a version too -- add it to this binding or drop it: $("$BIN_TR" '\n' ' ' <<< "$stray")" || return 1
+  return 0
+}
+
 # ---------------------------------------------------------------- phase 1
 
 run_assertion() {
@@ -300,6 +342,7 @@ run_assertion "A6  truncation exits 0 and says so on stderr"             a6_trun
 run_assertion "A7  a failing producer still exits non-zero"              a7_producer_failure_propagates "$SCRIPT"
 run_assertion "A8  QML's declared bound equals the script's"             a8_declared_bound_matches "$SCRIPT" "$QML"
 run_assertion "A9  QML names its programs absolutely"                    a9_qml_argv_is_absolute "$QML"
+run_assertion "A10 QML reports the version the manifest declares"        a10_declared_version_matches "$MANIFEST" "$QML" "$README"
 
 # ---------------------------------------------------------------- phase 2
 
@@ -355,6 +398,21 @@ probe "P8  QML bound drifts -> A8" a8_declared_bound_matches "$SCRIPT" "$q"
 
 q="$(copy_of "$QML" "p9")"; mutate "$q" 's|"/usr/bin/timeout"|"timeout"|'
 probe "P9  bare \`timeout\` in QML -> A9" a9_qml_argv_is_absolute "$q"
+
+# P10: the drift that actually happened -- the manifest moves, the QML does
+# not. Probed in that direction on purpose, because that is the direction a
+# release bump goes.
+q="$(copy_of "$QML" "p10")"
+mutate "$q" 's|readonly property string pluginVersion: ".*"|readonly property string pluginVersion: "1.2.0"|'
+probe "P10 QML version drifts behind the manifest -> A10" a10_declared_version_matches "$MANIFEST" "$q" "$README"
+
+# P11: A10's second clause -- the README growing a third declaration of the
+# version. It has its own probe because "the README has no version" is an
+# assertion like any other, and an assertion nobody has seen fail is not
+# evidence, whichever half of a function it lives in.
+r="$(copy_of "$README" "p11")"
+mutate "$r" '1i Roma 9.9.9 is the current release.'
+probe "P11 README grows a version -> A10" a10_declared_version_matches "$MANIFEST" "$QML" "$r"
 
 # ---------------------------------------------------------------- verdict
 

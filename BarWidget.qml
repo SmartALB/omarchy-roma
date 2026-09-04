@@ -22,7 +22,7 @@ Panel {
 
   // Second copy of what manifest.json says: QML cannot read the manifest,
   // because Omarchy's PluginRegistry is an instance rather than a singleton.
-  readonly property string pluginVersion: "1.2.0"
+  readonly property string pluginVersion: "1.2.1"
 
   property var parts: ({})
   property string tooltip: ""

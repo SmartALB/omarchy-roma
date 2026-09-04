@@ -6,6 +6,11 @@ was measured, and the two places where I think the finding's *wording* is
 narrower or wider than what the code actually does — with the measurement, not
 an opinion.
 
+**The short version for the reviewer:** the second finding was, if anything,
+understated. The old check did not bound memory late — it did not bound memory
+at any instant. It was a filter that ran after the bytes were already spent.
+Measurement in [What the finding understates](#what-the-finding-understates).
+
 Run `test/run-tests.sh` to reproduce every number below.
 
 ---
@@ -159,7 +164,7 @@ output would have produced a green assertion that proved nothing.
 ## Tests
 
 `test/run-tests.sh` — one file, no framework, no dependency the plugin does not
-already have. Nine assertions, nine probes, one pass/fail line. It never touches
+already have. Ten assertions, eleven probes, one pass/fail line. It never touches
 the installed plugin, the running shell, or anything outside the repository and
 `$TMPDIR`; every mutation is applied to a copy in `$TMPDIR`.
 
@@ -174,6 +179,7 @@ the installed plugin, the running shell, or anything outside the repository and
 | A7 | a failing producer still exits non-zero | P7 `set -eu` + `status=$?` | `a failing producer reported exit 0` |
 | A8 | QML's declared bound equals the script's | P8 QML bound → 4096 | `script enforces 8192 bytes, QML declares 4096` |
 | A9 | QML names its programs absolutely | P9 `"timeout"` in the Process command | `Process command contains unqualified program names: "timeout"` |
+| A10 | QML reports the version the manifest declares, and no third copy exists | P10 QML version → 1.2.0; P11 README grows a version | `manifest says 1.2.1, BarWidget.qml reports 1.2.0` / `README declares a version too` |
 
 A2/A3 are behavioural, not static: the script runs with a `PATH` containing
 nothing but impostors for `date jq head env bash sh timeout cat sed tr awk
@@ -187,7 +193,7 @@ resolve, whether or not anyone thought to impersonate it.
 silently changes no code would make its assertion "pass" for the wrong reason,
 which is the exact failure mode this file exists to prevent.
 
-Run output at the time of writing: `PASS  9 assertions, 9 probes`.
+Run output at the time of writing: `PASS  10 assertions, 11 probes`.
 
 ---
 
@@ -197,6 +203,8 @@ Run output at the time of writing: `PASS  9 assertions, 9 probes`.
 in the ordinary sense: code running unattended every minute, with executable
 selection delegated to an environment the widget does not control, and a
 declared memory bound applied after the memory was already spent.
+
+### What the finding understates
 
 **One correction of degree, with the measurement.** The finding says the bound
 "does not bound memory consumed during the ten-second execution window". True.
@@ -216,8 +224,42 @@ fewer than 8192 units on the QML side. It is kept as a declaration of the
 contract and as a second belt, and both the comment and this file say so, so
 nobody re-derives it as "the bound" a third time.
 
-## Not changed
+## The version pair, and why A10 exists
 
-The plugin version is still `1.2.0` in both `manifest.json` and
-`BarWidget.qml:25`. A resubmission may want a bump; that is a release decision,
-not part of the fix, so it was left alone.
+The release bump to `1.2.1` went out as `8720998` with only `manifest.json`
+changed. `BarWidget.qml:25` carries the same number — QML cannot read the
+manifest, because Omarchy's `PluginRegistry` is an instance rather than a
+singleton — and it was missed, so the published tree said `1.2.1` in the
+manifest and reported `1.2.0` from the widget, on a release whose entire
+purpose was to not carry the number the marketplace had blocked.
+
+The suite was green over that. That is the part worth recording, because A8
+already binds exactly this shape — one value declared in two files because
+neither can read the other — for the output bound. The pattern was present and
+the version pair did not get it.
+
+**A10** now binds `manifest.json`'s `.version` to `BarWidget.qml`'s
+`pluginVersion`. It is not a synthetic assertion: run against the real
+`8720998` tree it fails with
+
+```
+A10 RED against 8720998: manifest says 1.2.1, BarWidget.qml reports 1.2.0
+```
+
+**P10** probes it in the direction the drift actually goes — the manifest moves,
+the QML lags.
+
+**The README decision.** `README.md` declares no version; that is verified by
+the assertion rather than assumed. The rule chosen is that A10 binds values the
+software *reports about itself* — the manifest the marketplace reads and the
+property the widget exposes — and leaves prose out: documentation that mentions
+a release in a sentence is a different question, answered by reading it, not by
+string equality. But "the README has no version" is a fact that can quietly stop
+being true, and a third copy nobody thought about is exactly how the second copy
+drifted. So A10's second clause fails if a semver-shaped token appears in
+`README.md` at all, with a message telling the reader to add it to the binding
+or drop it. **P11** probes that clause on its own, because half an assertion
+nobody has seen fail is still not evidence.
+
+`BarWidget.qml` is corrected to `1.2.1` in this commit, together with the
+assertion, so the fix and the thing that binds it land as one change.
