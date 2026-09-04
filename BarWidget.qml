@@ -132,8 +132,24 @@ Panel {
   // what this widget executes, and the script path passed as an argv element
   // rather than through `bash -c` -- there is no shell to quote against, so
   // a directory with a space or a quote in it is a non-event. The timeout
-  // bounds a script that hangs; maxOutBytes bounds one that floods, checked
-  // on this side because there is no pipeline to put a `head` into.
+  // bounds a script that hangs.
+  //
+  // The output bound is NOT applied here, and this comment used to claim it
+  // was. It cannot be applied here: StdioCollector { waitForEnd: true }
+  // buffers the producer to completion and only then hands over one string,
+  // so a length check in onStreamFinished rejects a flood after having held
+  // every byte of it for the whole runSeconds window -- which is the memory
+  // the bound was supposed to prevent. bin/clock-roman-kw therefore caps its
+  // own stdout with `head -c`, at the producer, where the bytes are never
+  // passed on in the first place.
+  //
+  // maxOutBytes here is that same number, kept so this file states the
+  // contract it relies on; test/run-tests.sh asserts the two stay equal. The
+  // check below is a second belt over an already bounded stream. It is also
+  // strictly weaker than the producer's: String.length counts UTF-16 code
+  // units while `head -c` counts bytes, and the line carries multi-byte
+  // characters (em dash, middle dot), so a stream the script truncated at
+  // 8192 bytes always reads as fewer than 8192 here.
   readonly property int runSeconds: 10
   readonly property int maxOutBytes: 8192
 
@@ -161,6 +177,9 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        // Second belt only -- see maxOutBytes above for why the real bound
+        // is in the script and why this comparison can never be the one that
+        // fires first.
         var raw = String(text || "").trim()
         if (raw === "" || raw.length > root.maxOutBytes) return
         try {

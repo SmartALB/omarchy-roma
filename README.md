@@ -157,11 +157,51 @@ turns over, rather than up to an interval late.
 The script is invoked as `timeout -k 2 10 /usr/bin/bash <path>`: absolute
 paths, so nothing planted earlier in `PATH` decides what runs, and the
 script path passed as an argv element rather than through `bash -c`, so
-there is no shell to quote against. Output is bounded on the QML side. A
-malformed or empty result leaves the previous minute's text in place rather
-than blanking a working display.
+there is no shell to quote against. A malformed or empty result leaves the
+previous minute's text in place rather than blanking a working display.
 
-Requires `bash`, `jq` and GNU `date`.
+`bin/clock-roman-kw` follows the same rule one level down. It runs
+automatically once a minute, so every program it invokes is named by its
+absolute path, and all three are declared in one block at the top of the
+file — `/usr/bin/date`, `/usr/bin/jq`, `/usr/bin/head` — with the shebang
+`#!/usr/bin/bash` rather than `#!/usr/bin/env bash`, which would resolve the
+interpreter itself through `PATH`. The script runs correctly with `PATH`
+unset entirely, and the tests below prove it by running it that way.
+
+**The output bound is applied by the producer**, in the script:
+`jq … | head -c 8192`. It cannot be applied on the reading side, because the
+widget collects stdout with `StdioCollector { waitForEnd: true }`, which
+buffers the whole stream before handing over a single string — a length
+check there rejects a flood only after having held every byte of it.
+`BarWidget.qml` declares the same number as a second belt, and the tests
+assert that the two stay equal. The real object is 390 bytes, 466 in its
+longest form, so 8192 is a ceiling that normal operation never approaches.
+
+Because `head` closes the pipe after its 8192nd byte, an oversized producer
+would be killed by `SIGPIPE` and report 141. That is a truncation, not a
+failure: the script reports it on stderr and exits `0`. Any other non-zero
+status is the producer's own, recovered with `${PIPESTATUS[0]}` — a bare
+`jq … | head -c N` would report `head`'s status and throw the script's away.
+
+Requires `bash`, `jq`, GNU `date` and `head`, all in `/usr/bin`.
+
+## Tests
+
+```bash
+test/run-tests.sh
+```
+
+One script, no framework, no dependencies beyond the ones the plugin already
+requires. It runs the real `bin/clock-roman-kw` under a `PATH` containing
+nothing but hostile impostors, and again with `PATH` empty; it measures the
+bytes and the exit status the real pipeline produces; and it compares the
+bound `BarWidget.qml` declares with the one the script enforces.
+
+Every assertion is followed by a **probe**: a one-line mutation of a copy of
+the file that must turn that assertion red — a bare `date`, an
+`#!/usr/bin/env bash` shebang, a missing `| head -c`, a naive `$?` after the
+pipe. An assertion nobody has seen fail is not evidence, so the run fails
+both when an assertion fails and when a probe fails to kill one.
 
 ## License
 

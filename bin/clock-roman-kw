@@ -1,5 +1,28 @@
-#!/usr/bin/env bash
+#!/usr/bin/bash
 set -euo pipefail
+
+# Every external program this script runs is named here, absolutely, and
+# nowhere else in the file. Two reasons, in this order:
+#
+#   1. The widget executes this script automatically once a minute, so
+#      whatever `date` and `jq` resolve to is code that runs unattended on
+#      every tick. A bare name is resolved through the inherited PATH, which
+#      the widget does not control and cannot sanitise for us -- Omarchy
+#      itself lives in /usr/bin, so there is no PATH left to trim. Naming the
+#      file removes the search instead of trying to win it.
+#   2. One place to look. Whoever wants to know what this script is able to
+#      execute reads these three lines and is finished, and a tool added
+#      later halfway down the file shows up as a name that is not in this
+#      block.
+#
+# The shebang above is absolute for exactly the same reason: `#!/usr/bin/env
+# bash` resolves `bash` through PATH, which is the identical defect one level
+# up. BarWidget.qml passes this file as an argument to /usr/bin/bash and so
+# never reaches the shebang -- but a Waybar-style bar that runs the script
+# directly does, and that is a documented way to use it.
+readonly BIN_DATE=/usr/bin/date
+readonly BIN_JQ=/usr/bin/jq
+readonly BIN_HEAD=/usr/bin/head
 
 to_roman() {
   local n="$1"
@@ -25,15 +48,15 @@ to_roman() {
   printf '%s' "$out"
 }
 
-kw="$(date +%V)"
+kw="$("$BIN_DATE" +%V)"
 kw_num=$((10#$kw))
 kw_roman="$(to_roman "$kw_num")"
 
-day="$(date +%d)"; day_num=$((10#$day))
-month="$(date +%m)"; month_num=$((10#$month))
-year="$(date +%Y)"; year_num=$((10#$year))
-hour="$(date +%H)"; hour_num=$((10#$hour))
-min="$(date +%M)"; min_num=$((10#$min))
+day="$("$BIN_DATE" +%d)"; day_num=$((10#$day))
+month="$("$BIN_DATE" +%m)"; month_num=$((10#$month))
+year="$("$BIN_DATE" +%Y)"; year_num=$((10#$year))
+hour="$("$BIN_DATE" +%H)"; hour_num=$((10#$hour))
+min="$("$BIN_DATE" +%M)"; min_num=$((10#$min))
 
 # Tageszeitbegriff
 case "$hour_num" in
@@ -51,7 +74,7 @@ year_r="$(to_roman "$year_num")"
 hour_r="$(to_roman "$hour_num")"
 min_r="$(to_roman "$min_num")"
 
-weekday_num="$(date +%u)"
+weekday_num="$("$BIN_DATE" +%u)"
 case "$weekday_num" in
   1) weekday_long="dies Lunae";;
   2) weekday_long="dies Martis";;
@@ -62,7 +85,7 @@ case "$weekday_num" in
   7) weekday_long="dies Solis";;
   *) weekday_long="dies";;
 esac
-month_num_name="$(date +%m)"
+month_num_name="$("$BIN_DATE" +%m)"
 case "$month_num_name" in
   01|02|12) season="hieme";;
   03|04|05) season="vere";;
@@ -88,7 +111,7 @@ esac
 
 text="${weekday_long} — ${day_r} ${month_name} ${year_r} — ${season} — ${hour_r}·${min_r} ${time_of_day} — hebdomada ${kw_roman}"
 alt="$text"
-tooltip="$(date +"%A %d.%m.%Y %H:%M") (KW ${kw_num})"
+tooltip="$("$BIN_DATE" +"%A %d.%m.%Y %H:%M") (KW ${kw_num})"
 
 # Waybar custom module JSON (jq handles proper escaping).
 #
@@ -96,7 +119,33 @@ tooltip="$(date +"%A %d.%m.%Y %H:%M") (KW ${kw_num})"
 # working unchanged. `parts` is additional: it hands the same line out in
 # labelled pieces, so a caller that lets the user switch elements off can
 # reassemble it instead of parsing the sentence back apart.
-jq -cn \
+
+# The output bound lives HERE, at the producer, and this is the only place it
+# is enforced.
+#
+# It cannot live on the reading side: the widget collects this stdout with
+# StdioCollector { waitForEnd: true }, which buffers the stream to completion
+# and only then hands over one string -- a length check there rejects a flood
+# after having already held every byte of it for the whole ten-second run.
+# `head -c` refuses to pass the bytes on at all, so nothing downstream ever
+# allocates them. BarWidget.qml still declares maxOutBytes as the same
+# number, and test/run-tests.sh asserts the two stay equal, but that check is
+# a second belt over an already bounded stream -- it is not the bound.
+#
+# Bytes, deliberately: `head -c` counts bytes, and the line contains
+# multi-byte characters (em dash, middle dot), so a character count on the
+# QML side is strictly weaker than this one. Measured, not guessed: the real
+# object is 390 bytes today and 466 bytes in its longest form (the longest
+# weekday, "Augusto (Sextilis)", a four-numeral year, week XXXVIII and
+# XXIII·XXXVIII), so 8192 is about seventeen times the answer. Truncation
+# therefore never happens in normal operation; this is a ceiling, not a
+# budget.
+readonly MAX_OUT_BYTES=8192
+
+# errexit off around the pipeline, otherwise `set -e` aborts the script on a
+# non-zero pipeline before the next line can read PIPESTATUS at all.
+set +e
+"$BIN_JQ" -cn \
   --arg text "$text" \
   --arg alt "$alt" \
   --arg tooltip "$tooltip" \
@@ -120,4 +169,32 @@ jq -cn \
       daypart: $daypart,
       week: $week
     }
-  }'
+  }' | "$BIN_HEAD" -c "$MAX_OUT_BYTES"
+status=${PIPESTATUS[0]}
+set -e
+
+# A pipeline reports its LAST command's status, and `head` all but always
+# succeeds -- so a bare `jq ... | head -c N` reports success for a jq that
+# failed, and the script's own status is thrown away. ${PIPESTATUS[0]} is
+# jq's own status. (`pipefail` is set at the top of this file and happens to
+# cover this one case too; PIPESTATUS is kept because it names the producer
+# specifically rather than "the last thing in the pipeline that failed", and
+# does not depend on a flag set a hundred lines away.)
+#
+# Once `head` has taken its Nth byte it closes the read end without draining
+# the rest, so a producer still writing gets SIGPIPE and reports 141
+# (128 + 13). That is the cap doing its job on an oversized answer, not a
+# failure: reporting 141 as one would turn "the answer was bigger than the
+# ceiling" into a spurious error for every caller that reads the exit status.
+# So it is said on stderr and the exit status is 0. Every other non-zero
+# status is a real failure and passes straight through.
+#
+# Measured, so the comment is not a claim: with the real ~470-byte output no
+# SIGPIPE happens at all, because that write fits the pipe buffer before head
+# exits -- 141 requires a producer that writes more than the buffer, which is
+# how test/run-tests.sh exercises this branch.
+if (( status == 141 )); then
+  printf '%s\n' "clock-roman-kw: output exceeded ${MAX_OUT_BYTES} bytes, truncated" >&2
+  exit 0
+fi
+exit "$status"
