@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "smartalb.roma",
   "name": "Roma",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "author": "SmartALB",
   "license": "MIT",
   "description": "A Latin date line for the bar: weekday, date, season, time and ISO week in Roman numerals.",

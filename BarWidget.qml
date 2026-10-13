@@ -22,10 +22,11 @@ Panel {
 
   // Second copy of what manifest.json says: QML cannot read the manifest,
   // because Omarchy's PluginRegistry is an instance rather than a singleton.
-  readonly property string pluginVersion: "1.2.1"
+  readonly property string pluginVersion: "1.2.2"
 
   property var parts: ({})
   property string tooltip: ""
+  property string scheduledMinute: ""
 
   readonly property bool vertical: bar ? bar.vertical : false
   readonly property string fontFam: bar ? bar.fontFamily : Style.font.family
@@ -152,18 +153,40 @@ Panel {
   // 8192 bytes always reads as fewer than 8192 here.
   readonly property int runSeconds: 10
   readonly property int maxOutBytes: 8192
+  readonly property int boundaryDelayMs: 100
 
   function refresh() {
     if (!clockProc.running) clockProc.running = true
   }
 
-  // The line changes once a minute, so it is rendered once a minute --
-  // SystemClock fires on the minute boundary itself, which also means the
-  // displayed minute turns over when it actually turns over.
+  // The line changes once a minute, so the script still runs only once a
+  // minute. SystemClock events may arrive up to 50 ms before the wall-clock
+  // boundary, though. Running `date` immediately from that early event reads
+  // the previous minute and leaves it painted for another full minute. Wait
+  // 100 ms before starting the script so its wall-clock read is on the new
+  // side of the boundary.
+  //
+  // Seconds precision is deliberate even though seconds are not displayed:
+  // Quickshell's relative timer stops during suspend. On resume a minute-
+  // precision clock can therefore take nearly a minute to fire, whereas this
+  // clock notices the new minute within about a second. scheduledMinute keeps
+  // the process itself at one invocation per displayed minute.
+  Timer {
+    id: minuteRefresh
+    interval: root.boundaryDelayMs
+    repeat: false
+    onTriggered: root.refresh()
+  }
+
   SystemClock {
     id: clock
-    precision: SystemClock.Minutes
-    onDateChanged: root.refresh()
+    precision: SystemClock.Seconds
+    onDateChanged: {
+      var minute = Qt.formatDateTime(clock.date, "yyyyMMddHHmm")
+      if (minute === root.scheduledMinute) return
+      root.scheduledMinute = minute
+      minuteRefresh.restart()
+    }
   }
 
   Process {

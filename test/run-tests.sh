@@ -154,6 +154,10 @@ qml_version() {
   "$BIN_SED" -n 's/^ *readonly property string pluginVersion: "\([^"]*\)".*/\1/p' "$1" \
     | "$BIN_HEAD" -n 1
 }
+qml_boundary_delay() {
+  "$BIN_SED" -n 's/^ *readonly property int boundaryDelayMs: \([0-9]\+\).*/\1/p' "$1" \
+    | "$BIN_HEAD" -n 1
+}
 
 # ---------------------------------------------------------------- assertions
 #
@@ -321,6 +325,28 @@ a10_declared_version_matches() {
   return 0
 }
 
+# A11: Quickshell documents that a SystemClock event may arrive up to 50 ms
+# before its wall-clock boundary. The producer reads time independently with
+# `date`, so invoking it directly from that event can capture the old minute.
+# The scheduler must delay that read beyond the early window, must use seconds
+# precision so resume catch-up is bounded to about a second, and must retain
+# the minute guard so the producer itself still runs only once per minute.
+a11_clock_scheduler_is_boundary_safe() {
+  local qml="$1" delay
+  delay="$(qml_boundary_delay "$qml")"
+  [ -n "$delay" ] || fail_with "no boundaryDelayMs found in $qml" || return 1
+  [ "$delay" -ge 100 ] || fail_with "boundary delay is only ${delay} ms; expected at least 100 ms" || return 1
+  "$BIN_GREP" -q 'precision: SystemClock.Seconds' "$qml" \
+    || fail_with "SystemClock is not seconds-precision; resume may stay stale for a minute" || return 1
+  "$BIN_GREP" -q 'if (minute === root.scheduledMinute) return' "$qml" \
+    || fail_with "no minute guard found; the producer would run every second" || return 1
+  "$BIN_GREP" -q 'minuteRefresh.restart()' "$qml" \
+    || fail_with "dateChanged does not schedule the delayed refresh" || return 1
+  "$BIN_GREP" -q 'onTriggered: root.refresh()' "$qml" \
+    || fail_with "delayed timer does not invoke refresh" || return 1
+  return 0
+}
+
 # ---------------------------------------------------------------- phase 1
 
 run_assertion() {
@@ -343,6 +369,7 @@ run_assertion "A7  a failing producer still exits non-zero"              a7_prod
 run_assertion "A8  QML's declared bound equals the script's"             a8_declared_bound_matches "$SCRIPT" "$QML"
 run_assertion "A9  QML names its programs absolutely"                    a9_qml_argv_is_absolute "$QML"
 run_assertion "A10 QML reports the version the manifest declares"        a10_declared_version_matches "$MANIFEST" "$QML" "$README"
+run_assertion "A11 clock refresh crosses the real minute boundary"       a11_clock_scheduler_is_boundary_safe "$QML"
 
 # ---------------------------------------------------------------- phase 2
 
@@ -413,6 +440,19 @@ probe "P10 QML version drifts behind the manifest -> A10" a10_declared_version_m
 r="$(copy_of "$README" "p11")"
 mutate "$r" '1i Roma 9.9.9 is the current release.'
 probe "P11 README grows a version -> A10" a10_declared_version_matches "$MANIFEST" "$QML" "$r"
+
+# P12..P15: every part of the boundary-safe scheduler contract.
+q="$(copy_of "$QML" "p12")"; mutate "$q" 's|boundaryDelayMs: 100|boundaryDelayMs: 0|'
+probe "P12 boundary delay removed -> A11" a11_clock_scheduler_is_boundary_safe "$q"
+
+q="$(copy_of "$QML" "p13")"; mutate "$q" 's|precision: SystemClock.Seconds|precision: SystemClock.Minutes|'
+probe "P13 minute precision restores resume lag -> A11" a11_clock_scheduler_is_boundary_safe "$q"
+
+q="$(copy_of "$QML" "p14")"; mutate "$q" 's|if (minute === root.scheduledMinute) return|if (false) return|'
+probe "P14 minute guard removed -> A11" a11_clock_scheduler_is_boundary_safe "$q"
+
+q="$(copy_of "$QML" "p15")"; mutate "$q" 's|minuteRefresh.restart()|root.refresh()|'
+probe "P15 delayed scheduling bypassed -> A11" a11_clock_scheduler_is_boundary_safe "$q"
 
 # ---------------------------------------------------------------- verdict
 

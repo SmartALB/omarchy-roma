@@ -150,9 +150,17 @@ sunset. If you came here expecting a reconstruction, this is not one.
 
 ## How it runs
 
-The line changes once a minute and is therefore produced once a minute, on
-the minute boundary itself — the displayed minute turns over when the minute
-turns over, rather than up to an interval late.
+The line changes once a minute and is therefore produced once a minute. The
+scheduler watches a seconds-precision `SystemClock`, but starts the script only
+when its minute changes. Seconds precision lets it recover within about a
+second after suspend instead of waiting for the remainder of a frozen minute
+timer.
+
+Quickshell clock events may arrive up to 50 ms before the real wall-clock
+boundary. Because the script reads the wall clock independently with `date`,
+starting it from that early event can capture the previous minute and leave it
+visible for another full minute. Roma waits 100 ms after the event before
+running the script, putting that read safely on the new side of the boundary.
 
 The script is invoked as `timeout -k 2 10 /usr/bin/bash <path>`: absolute
 paths, so nothing planted earlier in `PATH` decides what runs, and the
