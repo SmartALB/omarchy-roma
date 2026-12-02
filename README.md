@@ -211,6 +211,13 @@ the file that must turn that assertion red — a bare `date`, an
 pipe. An assertion nobody has seen fail is not evidence, so the run fails
 both when an assertion fails and when a probe fails to kill one.
 
+## Support & Zaps
+
+If you find this project useful, sats and Nostr zaps are always appreciated:
+
+- **Lightning / BIP-353:** `₿kiwiappeal50@phoenixwallet.me`
+- **Nostr:** [`npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63`](https://njump.me/npub1lg7fsn24xm47yx7yr7xl2wgwjw2wcn06daxtverq068dtgwkd98sf6ge63)
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
