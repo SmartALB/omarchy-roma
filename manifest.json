@@ -23,7 +23,7 @@
       "calendar"
     ],
     "allowMultiple": false,
-    "defaultSection": "center",
+    "defaultSection": "centerEnd",
     "defaults": {
       "showWeekday": true,
       "showDate": true,

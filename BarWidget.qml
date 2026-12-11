@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // A Latin date line for the bar, and the menu that decides what it is made
@@ -269,7 +270,7 @@ Panel {
           label: modelData.label
           description: modelData.example
           foreground: root.fg
-          accent: Color.accent
+          accent: Commons.Color.accent
           fontFamily: root.fontFam
           checked: root.enabled(modelData.key)
           onClicked: root.toggleElement(modelData.key)
